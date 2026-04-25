@@ -2,149 +2,59 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>ROZO - Doorbell Call</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ROZO - Calling Resident</title>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
+        /* Your existing styles */
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            margin: 0;
             padding: 20px;
+            min-height: 100vh;
         }
-        
         .container {
             max-width: 500px;
-            width: 100%;
             margin: 0 auto;
         }
-        
         .card {
             background: white;
             border-radius: 24px;
-            padding: 32px 24px;
+            padding: 30px 24px;
             box-shadow: 0 20px 60px rgba(0,0,0,0.3);
             text-align: center;
         }
-        
-        .logo {
-            font-size: 64px;
-            margin-bottom: 16px;
-        }
-        
-        h1 {
-            font-size: 28px;
-            color: #333;
-            margin-bottom: 8px;
-        }
-        
-        .address {
-            color: #666;
-            font-size: 14px;
-            margin-bottom: 24px;
+        .logo { font-size: 48px; margin-bottom: 16px; }
+        h1 { font-size: 28px; color: #333; margin-bottom: 8px; }
+        .resident-info {
+            background: #f0f0f0;
             padding: 12px;
-            background: #f5f5f5;
             border-radius: 12px;
-        }
-        
-        .video-preview {
-            background: #000;
-            border-radius: 16px;
             margin: 20px 0;
-            overflow: hidden;
-            position: relative;
-            aspect-ratio: 4/3;
+            font-size: 14px;
         }
-        
         video {
             width: 100%;
-            height: 100%;
-            object-fit: cover;
+            border-radius: 16px;
+            background: #000;
+            margin: 20px 0;
         }
-        
-        .preview-label {
-            position: absolute;
-            bottom: 12px;
-            left: 12px;
-            background: rgba(0,0,0,0.6);
-            color: white;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 12px;
-        }
-        
-        .call-btn {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        button {
+            background: #dc3545;
             color: white;
             border: none;
-            padding: 16px 32px;
+            width: 100%;
+            padding: 16px;
             font-size: 18px;
             font-weight: bold;
-            border-radius: 50px;
-            width: 100%;
+            border-radius: 12px;
             cursor: pointer;
-            transition: transform 0.2s, opacity 0.2s;
-            margin-top: 16px;
         }
-        
-        .call-btn:active {
-            transform: scale(0.98);
-        }
-        
-        .call-btn:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-        
-        .status {
-            margin-top: 16px;
-            padding: 12px;
-            border-radius: 12px;
-            font-size: 14px;
-        }
-        
-        .status.connecting {
-            background: #FFF3E0;
-            color: #FF9800;
-        }
-        
-        .status.connected {
-            background: #E8F5E9;
-            color: #4CAF50;
-        }
-        
-        .status.error {
-            background: #FFEBEE;
-            color: #F44336;
-        }
-        
-        .note {
-            margin-top: 20px;
-            font-size: 12px;
-            color: #999;
-        }
-        
-        .permission-warning {
-            background: #FFEBEE;
-            color: #F44336;
-            padding: 12px;
-            border-radius: 12px;
-            margin-bottom: 16px;
-            font-size: 14px;
-        }
-        
-        button {
-            background: none;
-            border: none;
-        }
+        button:disabled { opacity: 0.5; }
+        .status { margin-top: 16px; font-size: 14px; color: #666; }
+        .note { margin-top: 20px; font-size: 12px; color: #999; }
     </style>
 </head>
 <body>
@@ -152,32 +62,35 @@
         <div class="card">
             <div class="logo">🚪</div>
             <h1>ROZO Doorbell</h1>
-            <div class="address" id="address">Loading...</div>
-            
-            <div class="video-preview" id="videoPreview" style="display: none;">
-                <video id="localVideo" autoplay muted playsinline></video>
-                <div class="preview-label">Your camera preview</div>
-            </div>
-            
-            <button class="call-btn" id="callBtn">🔴 Start Call</button>
-            <div class="status" id="status" style="display: none;"></div>
-            <div class="note">
-                ⚠️ You will be visible to the homeowner. They will hear you but you won't see them.
-            </div>
+            <div class="resident-info" id="residentInfo">Loading...</div>
+            <video id="localVideo" autoplay muted playsinline></video>
+            <button id="callBtn" onclick="startCall()">🔴 Start Call</button>
+            <div class="status" id="status">Ready to call</div>
+            <div class="note">⚠️ You will be visible. They will hear you but you won't see them.</div>
         </div>
     </div>
-    
+
     <script>
-        // Get user ID from URL
-        const urlParams = new URLSearchParams(window.location.search);
-        const userId = urlParams.get('id') || urlParams.get('user_id') || 'unknown';
+        // Firebase config (replace with YOUR config)
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT.firebaseio.com",
+            projectId: "YOUR_PROJECT",
+            storageBucket: "YOUR_PROJECT.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID"
+        };
         
-        // Display address (in real app, fetch from backend)
-        document.getElementById('address').innerHTML = `📍 Calling resident #${userId}`;
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        
+        const urlParams = new URLSearchParams(window.location.search);
+        const userName = urlParams.get('user') || 'Resident';
+        document.getElementById('residentInfo').innerHTML = `📍 Calling: <strong>${userName}</strong>`;
         
         let localStream = null;
         let peerConnection = null;
-        let callActive = false;
+        let callId = null;
         
         const configuration = {
             iceServers: [
@@ -187,102 +100,69 @@
         };
         
         async function startCall() {
+            const callBtn = document.getElementById('callBtn');
+            const statusDiv = document.getElementById('status');
+            
             try {
-                // Request camera and microphone
-                const stream = await navigator.mediaDevices.getUserMedia({
+                localStream = await navigator.mediaDevices.getUserMedia({
                     video: true,
                     audio: true
                 });
                 
-                localStream = stream;
+                document.getElementById('localVideo').srcObject = localStream;
                 
-                // Show video preview
-                const videoPreview = document.getElementById('videoPreview');
-                const localVideo = document.getElementById('localVideo');
-                videoPreview.style.display = 'block';
-                localVideo.srcObject = stream;
-                
-                // Update UI
-                const callBtn = document.getElementById('callBtn');
-                callBtn.textContent = '📞 Calling...';
                 callBtn.disabled = true;
+                statusDiv.textContent = 'Connecting...';
                 
-                const statusDiv = document.getElementById('status');
-                statusDiv.style.display = 'block';
-                statusDiv.className = 'status connecting';
-                statusDiv.textContent = '🔵 Connecting to homeowner...';
+                peerConnection = new RTCPeerConnection(configuration);
                 
-                // In a real implementation, you would:
-                // 1. Create WebRTC peer connection
-                // 2. Send offer to your backend
-                // 3. Receive answer and establish connection
+                localStream.getTracks().forEach(track => {
+                    peerConnection.addTrack(track, localStream);
+                });
                 
-                // For demo purposes, show connected after 2 seconds
-                setTimeout(() => {
-                    statusDiv.className = 'status connected';
-                    statusDiv.textContent = '🎙️ Connected! You can speak now. The homeowner will respond shortly.';
-                    callActive = true;
-                    callBtn.textContent = '🔴 End Call';
-                    callBtn.disabled = false;
-                }, 2000);
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
                 
-                // Update end call handler
-                callBtn.onclick = endCall;
+                // Create call in Firebase
+                const newCallRef = database.ref('calls').push();
+                callId = newCallRef.key;
+                await newCallRef.set({
+                    callId: callId,
+                    ownerId: userName,
+                    offer: JSON.stringify(offer),
+                    status: 'pending',
+                    timestamp: Date.now()
+                });
                 
-                // TODO: Implement actual WebRTC signaling
-                // This requires a backend server (Node.js/PHP) to handle offers/answers
+                statusDiv.textContent = 'Ringing...';
+                
+                // Listen for answer
+                database.ref(`calls/${callId}/answer`).on('value', async (snapshot) => {
+                    const answer = snapshot.val();
+                    if (answer) {
+                        await peerConnection.setRemoteDescription(
+                            new RTCSessionDescription(JSON.parse(answer))
+                        );
+                        statusDiv.textContent = 'Connected - You can speak now';
+                        statusDiv.style.color = '#4caf50';
+                    }
+                });
+                
+                // Handle ICE candidates
+                peerConnection.onicecandidate = (event) => {
+                    if (event.candidate) {
+                        database.ref(`calls/${callId}/iceCandidates`).push({
+                            candidate: JSON.stringify(event.candidate)
+                        });
+                    }
+                };
                 
             } catch (error) {
-                console.error('Error accessing camera/mic:', error);
-                const statusDiv = document.getElementById('status');
-                statusDiv.style.display = 'block';
-                statusDiv.className = 'status error';
-                statusDiv.textContent = '❌ Cannot access camera/microphone. Please check permissions.';
-                
-                const callBtn = document.getElementById('callBtn');
-                callBtn.textContent = '🔴 Retry';
+                console.error(error);
+                statusDiv.textContent = 'Need camera & mic access';
                 callBtn.disabled = false;
             }
         }
-        
-        function endCall() {
-            if (localStream) {
-                localStream.getTracks().forEach(track => track.stop());
-            }
-            if (peerConnection) {
-                peerConnection.close();
-            }
-            
-            callActive = false;
-            
-            const statusDiv = document.getElementById('status');
-            statusDiv.className = 'status';
-            statusDiv.textContent = '📞 Call ended';
-            
-            const callBtn = document.getElementById('callBtn');
-            callBtn.textContent = '🔴 Start New Call';
-            callBtn.onclick = startCall;
-            
-            setTimeout(() => {
-                statusDiv.style.display = 'none';
-            }, 3000);
-        }
-        
-        // Add event listener
-        document.getElementById('callBtn').addEventListener('click', startCall);
-        
-        // Show permission warning if needed
-        async function checkPermissions() {
-            const permissions = await navigator.permissions.query({ name: 'camera' });
-            if (permissions.state === 'denied') {
-                document.getElementById('videoPreview').style.display = 'none';
-                const warning = document.createElement('div');
-                warning.className = 'permission-warning';
-                warning.textContent = '⚠️ Camera access is blocked. Please enable camera permissions in your browser settings.';
-                document.querySelector('.card').insertBefore(warning, document.getElementById('callBtn'));
-            }
-        }
-        checkPermissions();
     </script>
 </body>
 </html>
